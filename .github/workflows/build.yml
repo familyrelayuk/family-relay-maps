@@ -5,6 +5,9 @@ on:
       source:
         description: Protomaps build URL
         default: https://build.protomaps.com/20261201.pmtiles
+      only:
+        description: Space-separated cell ids to rebuild (empty = all)
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -27,7 +30,13 @@ jobs:
       - name: release
         run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Area maps, grid columns $((6*${{ matrix.n }}))-$((6*${{ matrix.n }}+5))" --notes "Map data © OpenStreetMap contributors (ODbL)."
       - name: build
-        run: I0=$((6*${{ matrix.n }})) I1=$((6*${{ matrix.n }}+5)) ./tool/build_area_maps.sh out "${{ inputs.source }}"
+        run: ONLY="${{ inputs.only }}" I0=$((6*${{ matrix.n }})) I1=$((6*${{ matrix.n }}+5)) ./tool/build_area_maps.sh out "${{ inputs.source }}"
       - name: index
         if: always()
-        run: cp out/index.tsv "index-${{ matrix.n }}.tsv" && gh release upload "$TAG" "index-${{ matrix.n }}.tsv" --clobber
+        run: |
+          # Repair runs add to the index instead of replacing it.
+          if [ -n "${{ inputs.only }}" ]; then
+            gh release download "$TAG" -p "index-${{ matrix.n }}.tsv" -O old.tsv || touch old.tsv
+            awk -F'\t' 'NR==FNR{n[$1]=$0;next} !($1 in n){print} END{for(k in n)print n[k]}' out/index.tsv old.tsv > "index-${{ matrix.n }}.tsv"
+          else cp out/index.tsv "index-${{ matrix.n }}.tsv"; fi
+          gh release upload "$TAG" "index-${{ matrix.n }}.tsv" --clobber

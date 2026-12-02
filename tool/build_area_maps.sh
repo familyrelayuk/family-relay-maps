@@ -12,9 +12,11 @@ OUT=${1:?out dir}; SRC=${2:-https://build.protomaps.com/20261201.pmtiles}
 MAX_MB=${MAX_MB:-45}; MIN_KB=${MIN_KB:-300}
 mkdir -p "$OUT"; IDX="$OUT/index.tsv"; touch "$IDX"
 size_mb(){ pmtiles extract "$SRC" /dev/null --bbox="$1" --maxzoom="$2" --dry-run 2>&1 \
-  | grep -o 'archive size of [0-9.]* [KMG]*B' | awk '{v=$4;u=$5; if(u=="KB")v/=1024; if(u=="GB")v*=1024; if(u=="B")v/=1048576; print v}'; }
+  | grep -o 'archive size of [0-9.]* [kKMG]*B' | awk '{v=$4;u=$5; if(u=="kB"||u=="KB")v/=1024; if(u=="GB")v*=1024; if(u=="B")v/=1048576; print v}'; }
 for i in $(seq ${I0:-0} ${I1:-35}); do for j in $(seq 0 55); do
   id="${i}_${j}"; f="$OUT/$id.pmtiles"
+  # ONLY="id id ...": rebuild just these cells (a repair run).
+  [ -n "${ONLY:-}" ] && ! printf ' %s ' "$ONLY" | grep -q " $id " && continue
   [ -s "$f" ] && continue; grep -q "^$id	" "$IDX" && continue
   bbox=$(python3 -c "w=-9+$i*0.3;s=49.8+$j*0.2;print(f'{w-0.075:.3f},{s-0.05:.3f},{w+0.375:.3f},{s+0.25:.3f}')")
   mb=$(size_mb "$bbox" 15); [ -z "$mb" ] && { echo "$id	error" >> "$IDX"; continue; }

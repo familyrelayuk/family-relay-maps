@@ -1,0 +1,33 @@
+name: Build area maps
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Protomaps build URL
+        default: https://build.protomaps.com/20261201.pmtiles
+permissions:
+  contents: write
+jobs:
+  cells:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [0, 1, 2, 3, 4, 5]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: cells-${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: pmtiles
+        run: |
+          curl -sL https://github.com/protomaps/go-pmtiles/releases/download/v1.28.0/go-pmtiles_1.28.0_Linux_x86_64.tar.gz | tar xz pmtiles
+          sudo mv pmtiles /usr/local/bin/
+      - name: release
+        run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Area maps, grid columns $((6*${{ matrix.n }}))-$((6*${{ matrix.n }}+5))" --notes "Map data © OpenStreetMap contributors (ODbL)."
+      - name: build
+        run: I0=$((6*${{ matrix.n }})) I1=$((6*${{ matrix.n }}+5)) ./tool/build_area_maps.sh out "${{ inputs.source }}"
+      - name: index
+        if: always()
+        run: cp out/index.tsv "index-${{ matrix.n }}.tsv" && gh release upload "$TAG" "index-${{ matrix.n }}.tsv" --clobber
